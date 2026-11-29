@@ -1485,8 +1485,10 @@ struct StatEntrySheet: View {
         do {
             let text = try String(contentsOf: url, encoding: .utf8)
             let rows = try BowlingScoreCSV.parse(text)
-            if let error = model.importBowlingScores(eventID: event.id, rows: rows) { importMessage = error }
-            else { importMessage = "Imported \(rows.count) Bowling score\(rows.count == 1 ? "" : "s")." }
+            Task {
+                if let error = await model.importBowlingScores(eventID: event.id, rows: rows) { importMessage = error }
+                else { loadExisting(group: event.group); importMessage = "Saved \(rows.count) Bowling score\(rows.count == 1 ? "" : "s")." }
+            }
         } catch { importMessage = error.localizedDescription }
     }
 }
@@ -1494,9 +1496,9 @@ struct StatEntrySheet: View {
 enum BowlingScoreCSV {
     static func parse(_ text: String) throws -> [BowlingImportRow] {
         let rows = text.split(whereSeparator: \.isNewline).map { $0.split(separator: ",", omittingEmptySubsequences: false).map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) } }
-        guard let header = rows.first else { throw ImportError("The score file is empty.") }
+        guard let header = rows.first(where: { $0.contains(where: { ["athlete", "athlete name", "name"].contains($0.lowercased()) }) }) else { throw ImportError("The score file is empty or has no athlete header.") }
         let names = header.map { $0.lowercased().replacingOccurrences(of: "_", with: " ") }
-        guard let athlete = names.firstIndex(where: { $0 == "athlete" || $0 == "athlete name" }),
+        guard let athlete = names.firstIndex(where: { $0 == "athlete" || $0 == "athlete name" || $0 == "name" }),
               let game1 = names.firstIndex(where: { $0 == "game 1" || $0 == "game1" }),
               let game2 = names.firstIndex(where: { $0 == "game 2" || $0 == "game2" }),
               let total = names.firstIndex(where: { $0 == "total" }) else {
@@ -1504,7 +1506,8 @@ enum BowlingScoreCSV {
         }
         let needed = max(athlete, game1, game2, total)
         var imported: [BowlingImportRow] = []
-        for (offset, row) in rows.dropFirst().enumerated() where !row.allSatisfy({ $0.isEmpty }) {
+        let headerIndex = rows.firstIndex(of: header) ?? 0
+        for (offset, row) in rows.dropFirst(headerIndex + 1).enumerated() where row.count > athlete && !row[athlete].isEmpty {
             guard row.count > needed, let one = Int(row[game1]), let two = Int(row[game2]), let sum = Int(row[total]), !row[athlete].isEmpty else {
                 throw ImportError("Row \(offset + 2) needs an athlete name and numeric Game 1, Game 2, and Total.")
             }

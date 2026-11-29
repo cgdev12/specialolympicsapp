@@ -769,7 +769,7 @@ final class AppModel: ObservableObject {
         currentUser?.role == .admin
     }
 
-    func importBowlingScores(eventID: UUID, rows: [BowlingImportRow]) -> String? {
+    func importBowlingScores(eventID: UUID, rows: [BowlingImportRow]) async -> String? {
         guard canEditStats else { return "Only a Head Coach can import scores." }
         guard let event = events.first(where: { $0.id == eventID }), event.group == .bowling else {
             return "Choose a Bowling event before importing scores."
@@ -779,7 +779,9 @@ final class AppModel: ObservableObject {
             guard row.total == row.game1 + row.game2 else {
                 return "\(row.athleteName): Total must equal Game 1 plus Game 2."
             }
-            guard let athlete = eligibleAthletes(for: .bowling).first(where: { $0.name.caseInsensitiveCompare(row.athleteName.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame }) else {
+            let matches = eligibleAthletes(for: .bowling).filter { $0.name.caseInsensitiveCompare(row.athleteName.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame }
+            guard matches.count <= 1 else { return "Multiple athletes match \(row.athleteName). Please resolve duplicate names before importing." }
+            guard let athlete = matches.first else {
                 return "\(row.athleteName) is not an approved Bowling athlete."
             }
             let values = ["game_1": row.game1, "game_2": row.game2, "total": row.total]
@@ -788,15 +790,16 @@ final class AppModel: ObservableObject {
             }
             let line = StatLine(id: statLine(eventID: eventID, athleteID: athlete.id)?.id ?? UUID(), athleteID: athlete.id,
                                 eventID: eventID, group: .bowling, date: event.date, values: values)
-            if let index = statLines.firstIndex(where: { $0.eventID == eventID && $0.athleteID == athlete.id }) { statLines[index] = line }
-            else { statLines.append(line) }
+            guard !imported.contains(where: { $0.athleteID == athlete.id }) else { return "Duplicate athlete: \(row.athleteName)." }
             imported.append(line)
         }
-        Task {
-            do {
-                for line in imported { try await SharedDataSync.shared.saveStat(line) }
-                await refreshSharedData()
-            } catch { syncError = "The Bowling scores were not saved. \(error.localizedDescription)" }
+        var saved = 0
+        do {
+            for line in imported { try await SharedDataSync.shared.saveStat(line); saved += 1 }
+            await refreshSharedData()
+        } catch {
+            await refreshSharedData()
+            return "Saved \(saved) of \(imported.count) scores. The remaining scores were not saved: \(error.localizedDescription)"
         }
         return nil
     }
