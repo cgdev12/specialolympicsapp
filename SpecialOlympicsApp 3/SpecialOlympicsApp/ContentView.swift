@@ -33,6 +33,7 @@ struct ContentView: View {
     @State private var editingMessage: CommunityMessage?
     @State private var deletingMessage: CommunityMessage?
     @State private var showEmailMembers = false
+    @State private var showEditProfile = false
     @State private var athleteSearch = ""
 
     init(initialRole: MemberRole? = nil) {
@@ -68,6 +69,7 @@ struct ContentView: View {
             EditMessageView(message: message) { model.updateMessage($0) }
         }
         .sheet(isPresented: $showEmailMembers) { EmailMembersView() }
+        .sheet(isPresented: $showEditProfile) { if let me = model.currentUser { EditPersonalProfileView(person: me) } }
         .sheet(isPresented: thankYouBinding) {
             ThankYouLetter(name: model.currentUser?.name ?? name)
         }
@@ -556,6 +558,7 @@ struct ContentView: View {
         List {
             Section("Your profile") {
                 header
+                Button("Edit personal information and role") { showEditProfile = true }
                 if let me = model.currentUser {
                     Text("Age: \(me.age)")
                     Text("Phone: \(formattedPhone(me.contact))")
@@ -1163,6 +1166,65 @@ struct NewMessageView: View {
     }
 }
 
+struct EditPersonalProfileView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let person: Person
+    @State private var name: String
+    @State private var age: String
+    @State private var phone: String
+    @State private var role: MemberRole
+    @State private var error: String?
+    @State private var saving = false
+
+    init(person: Person) {
+        self.person = person
+        _name = State(initialValue: person.name)
+        _age = State(initialValue: String(person.age))
+        _phone = State(initialValue: person.contact)
+        _role = State(initialValue: person.role == .athlete ? .athlete : .volunteer)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Name", text: $name)
+                TextField("Age", text: $age).keyboardType(.numberPad)
+                TextField("Phone", text: $phone).keyboardType(.phonePad)
+                if person.role == .admin {
+                    Text("Your Head Coach role is managed by an administrator.").foregroundStyle(.secondary)
+                } else {
+                    Picker("Role", selection: $role) {
+                        Text("Athlete").tag(MemberRole.athlete)
+                        Text("Volunteer").tag(MemberRole.volunteer)
+                    }
+                    Text("Head Coach access requires approval.").font(.footnote).foregroundStyle(.secondary)
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+            .navigationTitle("Edit profile")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                              InputCheck.nameIssue(name) == nil, let years = Int(age), (1...120).contains(years),
+                              InputCheck.isPhone(phone) else { error = "Enter a name, an age from 1 to 120, and a valid phone number."; return }
+                        saving = true
+                        Task {
+                            do {
+                                _ = try await SharedDataSync.shared.saveProfile(name: name, phone: phone, age: years, role: role)
+                                await model.refreshSharedData()
+                                dismiss()
+                            } catch { self.error = error.localizedDescription; saving = false }
+                        }
+                    }.disabled(saving)
+                }
+            }
+        }
+    }
+}
+
 struct EmailMembersView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -1330,7 +1392,7 @@ struct StatEntrySheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
                 if event?.group == .bowling {
                     ToolbarItem(placement: .automatic) {
-                        Button("Import Excel CSV") { importingBowling = true }
+                        Button("Upload scores for all athletes") { importingBowling = true }
                     }
                 }
                 ToolbarItemGroup(placement: .keyboard) {
