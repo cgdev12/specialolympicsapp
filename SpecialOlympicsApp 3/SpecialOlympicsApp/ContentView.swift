@@ -433,13 +433,6 @@ struct ContentView: View {
                         }
                     }
                 }
-                if model.currentUser?.role == .volunteer, eventGroup == .main {
-                    Section {
-                        Button { model.showThankYou = true } label: {
-                            Label("Read your latest thank-you letter", systemImage: "envelope.open.fill")
-                        }
-                    }
-                }
             }
         }
         .navigationTitle("Special Olympics")
@@ -663,10 +656,20 @@ struct ContentView: View {
                     BadgeRow(streak: athleteStreak, hasStats: !model.statLines.filter { $0.athleteID == me.id }.isEmpty)
                 }
             }
-            if model.currentUser?.role == .volunteer {
-                Section {
-                    Button { model.showThankYou = true } label: {
-                        Label("Your thank-you letter", systemImage: "heart.text.square.fill")
+            if let me = model.currentUser, me.role == .volunteer {
+                Section("Volunteer attendance history") {
+                    let past = model.events.filter { $0.date < Date() && $0.attendeeIDs.contains(me.id) }.sorted { $0.date > $1.date }
+                    Text("Past events you answered Yes to. This is not verified attendance.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if past.isEmpty { Text("No past events yet.").foregroundStyle(.secondary) }
+                    ForEach(past) { event in
+                        VStack(alignment: .leading) {
+                            Text(event.title)
+                            Text(event.date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    if past.contains(where: { $0.date.addingTimeInterval(24 * 60 * 60) <= Date() }) {
+                        Button { model.showThankYou = true } label: { Label("Your thank-you letter", systemImage: "heart.text.square.fill") }
                     }
                 }
             }

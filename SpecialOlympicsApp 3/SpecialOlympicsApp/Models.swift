@@ -728,7 +728,6 @@ final class AppModel: ObservableObject {
         Task {
             do {
                 try await SharedDataSync.shared.setResponse(eventID: eventID, response: coming ? "coming" : "not_coming")
-                if coming && me.role == .volunteer { showThankYou = true }
                 await refreshSharedData()
             } catch {
                 // Do not leave a successful-looking answer onscreen if the
@@ -914,6 +913,9 @@ final class AppModel: ObservableObject {
     }
 
     func refreshReminders() {
+        if let me = currentUser, me.role == .volunteer {
+            scheduleVolunteerThanks(for: me)
+        }
         guard let me = currentUser, me.role == .athlete else { return }
         let mine = calendarEvents(for: me).filter { $0.date > Date() }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
@@ -936,6 +938,27 @@ final class AppModel: ObservableObject {
                     trigger: trigger
                 )
                 center.add(request)
+            }
+        }
+    }
+
+    private func scheduleVolunteerThanks(for person: Person) {
+        let upcoming = events.filter { $0.attendeeIDs.contains(person.id) && $0.date.addingTimeInterval(24 * 60 * 60) > Date() }
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            guard granted else { return }
+            center.getPendingNotificationRequests { pending in
+                let prefix = "volunteer-thanks-\(person.id.uuidString)-"
+                center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(prefix) })
+                for event in upcoming {
+                    let content = UNMutableNotificationContent()
+                    content.title = "Thank you for volunteering"
+                    content.body = "Thank you for signing up to help at \(event.title). Your support means a lot!"
+                    content.sound = .default
+                    let date = event.date.addingTimeInterval(24 * 60 * 60)
+                    let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+                    center.add(UNNotificationRequest(identifier: prefix + event.id.uuidString, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+                }
             }
         }
     }
