@@ -52,23 +52,33 @@ struct SignInView: View {
                         .font(.title2.bold())
                     Text(subtitle)
                         .foregroundStyle(.secondary)
+                    if mode == .signUp || mode == .profileSetup {
+                        Text("* Required field").font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 if mode == .signIn || mode == .signUp || mode == .resetRequest {
                     Section {
-                        TextField("Email", text: $email)
+                        TextField(mode == .signUp ? "Email *" : "Email", text: $email)
                             .textContentType(.emailAddress)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
                             .autocorrectionDisabled()
                         if mode != .resetRequest {
-                            SecureField("Password", text: $password)
+                            SecureField(mode == .signUp ? "Password *" : "Password", text: $password)
                             .textContentType(mode == .signIn ? .password : .newPassword)
+                            if mode == .signUp {
+                                Label("At least 8 characters required", systemImage: password.count >= 8 ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(password.count >= 8 ? .green : .secondary)
+                                    .font(.footnote)
+                                Text("For a stronger password, use a unique passphrase with 12 or more characters. Avoid names and common passwords.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
                 if mode == .signUp || mode == .profileSetup {
                     Section("How will you use Special Olympics?") {
-                        Picker("Role", selection: $selectedRole) {
+                        Picker("Role *", selection: $selectedRole) {
                             ForEach(SignupRole.allCases) { role in
                                 Label(role.rawValue, systemImage: role.icon).tag(role)
                             }
@@ -81,12 +91,12 @@ struct SignInView: View {
                         }
                     }
                     Section("Your profile") {
-                        TextField("Full name", text: $name)
+                        TextField("Full name *", text: $name)
                             .textContentType(.name)
-                        TextField("Phone number", text: phoneBinding)
+                        TextField("Phone number *", text: phoneBinding)
                             .textContentType(.telephoneNumber)
                             .keyboardType(.phonePad)
-                        TextField("Age", text: ageBinding)
+                        TextField("Age *", text: ageBinding)
                             .keyboardType(.numberPad)
                         if selectedRole == .volunteer || selectedRole == .headCoach {
                             TextField("Company or school (optional)", text: $organization)
@@ -105,6 +115,15 @@ struct SignInView: View {
                 }
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(.red) } }
                 Section {
+                    if mode == .signUp && !canContinue {
+                        Text("Complete all required fields to receive a verification code.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        if !email.contains("@") { Text("Enter your email address.").font(.caption).foregroundStyle(.secondary) }
+                        if password.count < 8 { Text("Enter a password with at least 8 characters.").font(.caption).foregroundStyle(.secondary) }
+                        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { Text("Enter your full name.").font(.caption).foregroundStyle(.secondary) }
+                        if validAge == nil { Text("Enter a valid age.").font(.caption).foregroundStyle(.secondary) }
+                        if phone.count != 10 { Text("Enter a 10-digit phone number, including area code.").font(.caption).foregroundStyle(.secondary) }
+                    }
                     Button(mainButtonTitle, action: performMainAction)
                         .disabled(authentication.isWorking || !canContinue)
                     if mode == .signIn {
