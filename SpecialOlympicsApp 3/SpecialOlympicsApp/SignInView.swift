@@ -48,13 +48,27 @@ struct SignInView: View {
         NavigationStack {
             Form {
                 Section {
-                    Text(title)
-                        .font(.title2.bold())
-                    Text(subtitle)
-                        .foregroundStyle(.secondary)
-                    if mode == .signUp || mode == .profileSetup {
-                        Text("* Required field").font(.footnote).foregroundStyle(.secondary)
+                    AppCard(featured: true) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Label("Special Olympics", systemImage: "figure.run")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.87))
+                            Text(title)
+                                .font(.largeTitle.bold())
+                                .accessibilityAddTraits(.isHeader)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(subtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.white.opacity(0.87))
+                                .fixedSize(horizontal: false, vertical: true)
+                            if mode == .signUp || mode == .profileSetup {
+                                Text("* Required field").font(.footnote).foregroundStyle(.white.opacity(0.87))
+                            }
+                        }
                     }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                 }
                 if mode == .signIn || mode == .signUp || mode == .resetRequest {
                     Section {
@@ -113,7 +127,13 @@ struct SignInView: View {
                         }
                     }
                 }
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(.red) } }
+                if let errorMessage {
+                    Section {
+                        Label(errorMessage, systemImage: "exclamationmark.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppPalette.accent)
+                    }
+                }
                 Section {
                     if mode == .signUp && !canContinue {
                         Text("Complete all required fields to receive a verification code.")
@@ -125,6 +145,7 @@ struct SignInView: View {
                         if phone.count != 10 { Text("Enter a 10-digit phone number, including area code.").font(.caption).foregroundStyle(.secondary) }
                     }
                     Button(mainButtonTitle, action: performMainAction)
+                        .buttonStyle(AppPrimaryButtonStyle())
                         .disabled(authentication.isWorking || !canContinue)
                     if mode == .signIn {
                         Button("Create an account") { mode = .signUp; errorMessage = nil }
@@ -141,8 +162,17 @@ struct SignInView: View {
                     }
                 }
             }
-            .navigationTitle("Special Olympics")
-            .overlay { if authentication.isWorking { ProgressView() } }
+            .scrollContentBackground(.hidden)
+            .background(AppPalette.canvas)
+            .navigationTitle("Account")
+            .navigationBarTitleDisplayMode(.inline)
+            .overlay {
+                if authentication.isWorking {
+                    ProgressView("Please wait")
+                        .padding(18)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                }
+            }
         }
     }
 
