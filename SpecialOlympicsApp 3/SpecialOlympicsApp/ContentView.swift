@@ -49,7 +49,6 @@ struct ContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .tint(.blue)
         .onAppear {
             UNUserNotificationCenter.current().delegate = NotificationRelay.shared
         }
@@ -355,13 +354,13 @@ struct ContentView: View {
     private var appTabs: some View {
         TabView(selection: $tab) {
             NavigationStack { eventsPage }
-                .tabItem { Label("Events", systemImage: "calendar.badge.clock") }
+                .tabItem { Label("Events", systemImage: "flag.checkered") }
                 .tag(0)
             NavigationStack { calendarPage }
                 .tabItem { Label("Calendar", systemImage: "calendar") }
                 .tag(1)
             NavigationStack { communityPage }
-                .tabItem { Label("Updates", systemImage: "megaphone.fill") }
+                .tabItem { Label("Updates", systemImage: "bubble.left.and.bubble.right.fill") }
                 .tag(2)
             NavigationStack { profilePage }
                 .tabItem { Label("Profile", systemImage: "person.crop.circle") }
@@ -370,72 +369,81 @@ struct ContentView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 13) {
             Image(systemName: model.currentUser?.role.icon ?? "person")
-                .font(.title2)
-                .foregroundStyle(.blue)
-            VStack(alignment: .leading) {
-                Text("Hi, \(model.currentUser?.name ?? "")")
-                    .font(.headline)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(AppPalette.accent)
+                .frame(width: 44, height: 44)
+                .background(AppPalette.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(model.currentUser?.name ?? "")
+                    .font(.title3.bold())
                 Text(model.currentUser?.role.rawValue ?? "")
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 
     private var eventsPage: some View {
-        VStack(spacing: 0) {
-            GroupTabs(selection: $eventGroup)
-                .padding(.horizontal)
-                .padding(.bottom, 8)
-            List {
-                Section { header }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 17) {
+                AppSectionHeading(title: "Find your next event", detail: "See what’s coming up and let your team know if you can make it.")
+                GroupTabs(selection: $eventGroup)
                 if let reason = lockReason(for: eventGroup) {
-                    Section { Text(reason).foregroundStyle(.secondary) }
+                    AppEmptyState(title: "Team access", detail: reason, icon: "lock")
                 } else {
                     let upcoming = groupedEvents(eventGroup).filter { $0.date > Date() }
-                    Section(eventGroup == .main ? "Main events" : "\(eventGroup.rawValue) events") {
-                        if upcoming.isEmpty {
-                            Text("No upcoming events in this group yet.")
-                                .foregroundStyle(.secondary)
-                        }
-                        ForEach(upcoming) { event in
-                            Button { selectedEvent = event } label: {
-                                EventRow(event: event, declinedNames: model.people(ids: event.declinedIDs).map(\.name))
+                    if let next = upcoming.first {
+                        AppSectionHeading(title: "Next up")
+                        eventLink(next, featured: true)
+                        if upcoming.count > 1 {
+                            AppSectionHeading(title: "More upcoming events")
+                            ForEach(upcoming.dropFirst()) { event in
+                                eventLink(event)
                             }
-                            .buttonStyle(.plain)
                         }
+                    } else {
+                        AppEmptyState(title: "No upcoming events", detail: "New events for this group will show up here.", icon: "calendar")
                     }
                     if model.canEditStats {
+                        AppSectionHeading(title: "Stat sheets", detail: "Enter or edit stats for any event in this group.")
                         let all = groupedEvents(eventGroup)
-                        Section("Stat sheets") {
-                            Text("Enter or change stats for any event, at any time.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                            if all.isEmpty {
-                                Text("Post an event, then enter its stat sheet.")
-                                    .foregroundStyle(.secondary)
-                            }
-                            ForEach(all) { event in
-                                Button { statsEvent = event } label: {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(event.title).font(.headline)
-                                        Text(event.date.formatted(date: .abbreviated, time: .shortened))
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                        Text("Enter or edit stats")
-                                            .font(.caption)
-                                            .foregroundStyle(.blue)
+                        if all.isEmpty {
+                            AppEmptyState(title: "No stat sheets", detail: "Post an event before entering its stats.", icon: "chart.bar")
+                        }
+                        ForEach(all) { event in
+                            Button { statsEvent = event } label: {
+                                AppCard {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 5) {
+                                            Text(event.title).font(.headline)
+                                            Text(event.date, format: .dateTime.month(.abbreviated).day().hour().minute())
+                                                .font(.subheadline).foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chart.bar.xaxis").foregroundStyle(AppPalette.accent)
+                                            .accessibilityHidden(true)
                                     }
+                                    .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Opens the stat sheet")
                         }
                     }
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxWidth: 700)
+            .frame(maxWidth: .infinity)
         }
-        .navigationTitle("Special Olympics")
+        .background(AppPalette.canvas)
+        .navigationTitle("Events")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if model.currentUser?.role == .admin {
                 ToolbarItem(placement: .automatic) {
@@ -445,96 +453,102 @@ struct ContentView: View {
         }
     }
 
-    private var calendarPage: some View {
-        let visible = currentCalendarEvents
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Team events land here with a reminder, the same way a calendar alert does.")
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal)
-                EventCalendar(events: visible) { selectedEvent = $0 }
-                    .padding(.horizontal)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("On your calendar")
-                        .font(.headline)
-                    let upcoming = visible.filter { $0.date > Date().addingTimeInterval(-3600) }.sorted { $0.date < $1.date }
-                    if upcoming.isEmpty {
-                        Text("Nothing on your calendar yet. Main events show up for every athlete. Team events show up after a coach approves you.")
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(upcoming) { event in
-                        Button { selectedEvent = event } label: {
-                            EventRow(event: event, declinedNames: model.people(ids: event.declinedIDs).map(\.name))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding()
+    private func eventLink(_ event: Event, featured: Bool = false) -> some View {
+        Button { selectedEvent = event } label: {
+            AppCard(featured: featured) {
+                EventRow(
+                    event: event,
+                    declinedNames: model.people(ids: event.declinedIDs).map(\.name),
+                    featured: featured,
+                    response: model.response(for: event.id)
+                )
+                .contentShape(Rectangle())
             }
         }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens details and RSVP")
+    }
+
+    private var calendarPage: some View {
+        let visible = currentCalendarEvents
+        let upcoming = visible.filter { $0.date > Date().addingTimeInterval(-3600) }.sorted { $0.date < $1.date }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 17) {
+                AppSectionHeading(title: "Your schedule", detail: "Pick a day to see every event on it.")
+                EventCalendar(events: visible) { selectedEvent = $0 }
+                AppSectionHeading(title: "Coming up")
+                if upcoming.isEmpty {
+                    AppEmptyState(title: "Nothing scheduled yet", detail: "Main events and events for teams you’ve joined will show up here.", icon: "calendar")
+                }
+                ForEach(upcoming) { event in
+                    eventLink(event)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxWidth: 700)
+            .frame(maxWidth: .infinity)
+        }
+        .background(AppPalette.canvas)
         .navigationTitle("Calendar")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var communityPage: some View {
-        VStack(spacing: 0) {
-            GroupTabs(selection: $updateGroup)
-                .padding(.horizontal)
-                .padding(.bottom, 8)
-            List {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 17) {
+                AppSectionHeading(title: "Stay in the loop", detail: "Read announcements and notes from your teams.")
                 if let me = model.currentUser {
-                    let mine = model.notices.filter { $0.personID == me.id }
+                    let mine = model.notices.filter { $0.personID == me.id }.sorted { $0.date > $1.date }
                     if !mine.isEmpty {
-                        Section("Messages for you") {
-                            ForEach(mine) { notice in
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(notice.title).font(.headline)
-                                    Text(notice.body)
-                                    Text(notice.date, style: .date)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                .padding(.vertical, 4)
+                        AppSectionHeading(title: "Messages for you")
+                        ForEach(mine) { notice in
+                            AppCard {
+                                UpdateSummary(title: notice.title, bodyText: notice.body, date: notice.date, icon: "envelope.fill")
                             }
                         }
                     }
                 }
+                GroupTabs(selection: $updateGroup)
                 if let reason = lockReason(for: updateGroup) {
-                    Section { Text(reason).foregroundStyle(.secondary) }
+                    AppEmptyState(title: "Team access", detail: reason, icon: "lock")
                 } else {
                     let posts = model.messages
                         .filter { $0.sport == updateGroup.sport && ($0.audience.includes(model.currentUser?.role ?? .athlete)) }
                         .sorted { $0.date > $1.date }
-                    Section(updateGroup == .main ? "Main updates" : "\(updateGroup.rawValue) updates") {
-                        if posts.isEmpty {
-                            Text("No updates for this group yet.")
-                                .foregroundStyle(.secondary)
-                        }
-                        ForEach(posts) { message in
-                            HStack(alignment: .top) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(message.title).font(.headline)
-                                    Text(message.body)
-                                    Text(message.date, style: .date)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
+                    AppSectionHeading(title: updateGroup == .main ? "Main updates" : "\(updateGroup.rawValue) updates")
+                    if posts.isEmpty {
+                        AppEmptyState(title: "No updates yet", detail: "Announcements for this group will show up here.", icon: "bubble.left")
+                    }
+                    ForEach(posts) { message in
+                        AppCard {
+                            HStack(alignment: .top, spacing: 8) {
+                                UpdateSummary(title: message.title, bodyText: message.body, date: message.date, icon: "megaphone.fill")
                                 if model.currentUser?.role == .admin {
                                     Menu {
                                         Button("Edit", systemImage: "pencil") { editingMessage = message }
                                         Button("Delete", systemImage: "trash", role: .destructive) { deletingMessage = message }
                                     } label: {
                                         Image(systemName: "ellipsis.circle")
+                                            .font(.title3)
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
                                     }
+                                    .accessibilityLabel("Options for \(message.title)")
                                 }
                             }
-                            .padding(.vertical, 4)
                         }
                     }
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxWidth: 700)
+            .frame(maxWidth: .infinity)
         }
+        .background(AppPalette.canvas)
         .navigationTitle("Updates")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if model.currentUser?.role == .admin {
                 ToolbarItem(placement: .automatic) {
@@ -550,13 +564,18 @@ struct ContentView: View {
     private var profilePage: some View {
         List {
             Section("Your profile") {
-                header
-                Button("Edit personal information and role") { showEditProfile = true }
+                AppCard { header }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                Button { showEditProfile = true } label: {
+                    Label("Edit profile and role", systemImage: "square.and.pencil")
+                }
                 if let me = model.currentUser {
-                    Text("Age: \(me.age)")
-                    Text("Phone: \(formattedPhone(me.contact))")
+                    Label("Age: \(me.age)", systemImage: "person.crop.circle")
+                    Label(formattedPhone(me.contact), systemImage: "phone")
                     if !me.organization.isEmpty {
-                        Text(me.organization)
+                        Label(me.organization, systemImage: "building.2")
                     }
                 }
             }
@@ -612,7 +631,10 @@ struct ContentView: View {
                     Text("Only you can enter or change stats, and you can do it at any time. Athletes can view the graph and cannot change it.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    TextField("Search athletes", text: $athleteSearch)
+                    HStack {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                        TextField("Search athletes", text: $athleteSearch)
+                    }
                     ForEach(model.athletes.filter { athleteSearch.isEmpty || $0.name.localizedCaseInsensitiveContains(athleteSearch) }) { athlete in
                         NavigationLink(athlete.name) {
                             AthleteStatsPage(athleteID: athlete.id)
@@ -630,9 +652,7 @@ struct ContentView: View {
                             Label(sport.rawValue, systemImage: sport.icon)
                             Spacer()
                             if let status = model.status(for: sport, personID: me.id) {
-                                Text(status.rawValue)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                AppStatusLabel(title: status.rawValue, icon: status == .approved ? "checkmark.circle" : "info.circle")
                             } else {
                                 Button("Apply") { model.apply(to: sport) }
                             }
@@ -684,6 +704,9 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(AppPalette.canvas)
         .navigationTitle("Profile")
         .toolbar {
             ToolbarItem(placement: .automatic) {
@@ -735,21 +758,58 @@ struct ContentView: View {
 struct GroupTabs: View {
     @Binding var selection: EventGroup
     var groups: [EventGroup] = EventGroup.allCases
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+        if textSize.isAccessibilitySize {
+            Picker("Event or team group", selection: $selection) {
                 ForEach(groups) { group in
-                    Button(group.rawValue) { selection = group }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(selection == group ? Color.blue : Color.blue.opacity(0.12), in: Capsule())
-                        .foregroundStyle(selection == group ? Color.white : Color.blue)
+                    Text(group == .main ? "Main" : group.rawValue).tag(group)
                 }
             }
-            .padding(.vertical, 4)
+            .pickerStyle(.menu)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(groups) { group in
+                        let isSelected = selection == group
+                        Button { selection = group } label: {
+                            Label(group.rawValue, systemImage: group.sport?.icon ?? "person.3.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 13)
+                                .frame(minHeight: 44)
+                                .background(isSelected ? AppPalette.action : AppPalette.surface, in: Capsule())
+                                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                                .overlay { Capsule().strokeBorder(isSelected ? Color.clear : AppPalette.border, lineWidth: 1) }
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .accessibilityLabel("Event or team group")
         }
+    }
+}
+
+struct UpdateSummary: View {
+    let title: String
+    let bodyText: String
+    let date: Date
+    let icon: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label { Text(date.formatted(date: .abbreviated, time: .omitted)) } icon: { Image(systemName: icon) }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppPalette.accent)
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+            Text(bodyText).font(.subheadline).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -777,32 +837,65 @@ struct SportChips: View {
 struct EventRow: View {
     let event: Event
     var declinedNames: [String] = []
+    var featured = false
+    var response: EventResponse? = nil
+    var showsRSVPPrompt = true
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private var layout: AnyLayout {
+        textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 13))
+    }
+
+    private var metadataColor: Color { featured ? .white.opacity(0.83) : .secondary }
 
     var body: some View {
-        HStack(alignment: .top) {
-            Image(systemName: "calendar")
-                .foregroundStyle(.blue)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(event.title).font(.headline)
+        layout {
+            VStack(spacing: 2) {
+                Text(event.date.formatted(.dateTime.month(.abbreviated)).uppercased())
+                    .font(.caption2.weight(.bold))
+                Text(event.date.formatted(.dateTime.day()))
+                    .font(.title2.weight(.heavy)).monospacedDigit()
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .frame(minWidth: 54)
+            .foregroundStyle(featured ? Color.white : AppPalette.accent)
+            .background(featured ? Color.white.opacity(0.14) : AppPalette.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 7) {
+                Text(event.sport?.rawValue ?? "Main event")
+                    .font(.caption.weight(.semibold)).foregroundStyle(metadataColor)
+                Text(event.title)
+                    .font(featured ? .title2.bold() : .headline)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(event.date.formatted(date: .abbreviated, time: .shortened))
-                    .font(.subheadline)
-                Text(event.location)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Label(reminderPhrase(event.reminderMinutes, sport: event.sport), systemImage: "bell.fill")
-                    .font(.caption)
-                    .foregroundStyle(.blue)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(metadataColor)
+                Label(event.location, systemImage: "mappin")
+                    .font(.subheadline).foregroundStyle(metadataColor)
+                Label(reminderPhrase(event.reminderMinutes, sport: event.sport), systemImage: "bell")
+                    .font(.caption).foregroundStyle(metadataColor)
+                let count = event.attendeeIDs.count
+                Label(count == 1 ? "1 going" : "\(count) going", systemImage: "person.2")
+                    .font(.caption).foregroundStyle(metadataColor)
                 if !declinedNames.isEmpty {
-                    Label("Can’t make it: \(declinedNames.joined(separator: ", "))", systemImage: "xmark.circle")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text("Can’t make it: \(declinedNames.joined(separator: ", "))")
+                        .font(.caption).foregroundStyle(metadataColor)
+                }
+                if let response {
+                    AppStatusLabel(
+                        title: response == .coming ? "You’re going" : "You can’t make it",
+                        icon: response == .coming ? "checkmark.circle" : "xmark.circle",
+                        onDark: featured
+                    )
+                } else if featured && showsRSVPPrompt {
+                    AppStatusLabel(title: "View event and RSVP", icon: "arrow.right", onDark: true)
                 }
             }
-            Spacer()
-            Text("\(event.attendeeIDs.count)")
-                .font(.headline)
-                .foregroundStyle(.blue)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -822,22 +915,26 @@ struct EventDetail: View {
                 if let event {
                     List {
                         Section {
-                            Text(event.title).font(.title2.bold())
-                            Label(event.sport?.rawValue ?? "Main event", systemImage: "person.3.fill")
-                            Label(event.date.formatted(date: .long, time: .shortened), systemImage: "calendar")
-                            Label(event.location, systemImage: "mappin.and.ellipse")
-                            Label(reminderPhrase(event.reminderMinutes, sport: event.sport), systemImage: "bell.fill")
+                            AppCard(featured: true) {
+                                EventRow(event: event, featured: true, response: model.response(for: event.id), showsRSVPPrompt: false)
+                            }
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                         }
-                        Section("Are you coming?") {
+                        Section("Your RSVP") {
                             RSVPChoice(response: model.response(for: event.id)) { coming in
                                 model.setComing(coming, eventID: event.id)
                             }
                         }
                         Section("Attendance") {
-                            HStack {
-                                StatBadge(count: model.volunteersAndAdmins(ids: event.attendeeIDs).count, label: "Volunteers", icon: "heart.fill")
-                                StatBadge(count: model.people(ids: event.attendeeIDs, role: .athlete).count, label: "Athletes", icon: "figure.run")
-                                StatBadge(count: event.declinedIDs.count, label: "Can’t make it", icon: "xmark.circle.fill")
+                            ViewThatFits(in: .horizontal) {
+                                HStack {
+                                    attendanceSummary(event)
+                                }
+                                VStack {
+                                    attendanceSummary(event)
+                                }
                             }
                         }
                         if model.currentUser?.role == .admin {
@@ -894,11 +991,15 @@ struct EventDetail: View {
                             }
                         }
                     }
+                    .listStyle(.insetGrouped)
+                    .scrollContentBackground(.hidden)
+                    .background(AppPalette.canvas)
                 } else {
                     Text("This event is no longer available.")
                 }
             }
             .navigationTitle("Event")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .automatic) { Button("Done") { dismiss() } }
             }
@@ -933,6 +1034,13 @@ struct EventDetail: View {
     }
 
     @ViewBuilder
+    @ViewBuilder
+    private func attendanceSummary(_ event: Event) -> some View {
+        StatBadge(count: model.volunteersAndAdmins(ids: event.attendeeIDs).count, label: "Volunteers", icon: "heart.fill")
+        StatBadge(count: model.people(ids: event.attendeeIDs, role: .athlete).count, label: "Athletes", icon: "figure.run")
+        StatBadge(count: event.declinedIDs.count, label: "Can’t make it", icon: "xmark.circle.fill")
+    }
+
     private func attendanceSection(title: String, people: [Person], icon: String, empty: String) -> some View {
         Section(title) {
             if people.isEmpty {
@@ -968,28 +1076,36 @@ struct EventDetail: View {
 struct RSVPChoice: View {
     let response: EventResponse?
     let choose: (Bool) -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(spacing: 10) {
-            option(title: "Yes", icon: "checkmark", selected: response == .coming, color: .green) {
-                choose(true)
-            }
-            option(title: "No", icon: "xmark", selected: response == .notComing, color: .red) {
-                choose(false)
-            }
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
+        layout {
+            option(title: "I’m going", icon: "checkmark.circle", selected: response == .coming) { choose(true) }
+            option(title: "Can’t make it", icon: "xmark.circle", selected: response == .notComing) { choose(false) }
         }
     }
 
-    private func option(title: String, icon: String, selected: Bool, color: Color, action: @escaping () -> Void) -> some View {
+    private func option(title: String, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(selected ? color : color.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
-                .foregroundStyle(selected ? Color.white : color)
+            VStack(spacing: 5) {
+                Label(title, systemImage: icon).font(.subheadline.weight(.semibold))
+                if selected {
+                    Text("Selected").font(.caption)
+                        .accessibilityHidden(true)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(selected ? AppPalette.action : AppPalette.canvas, in: RoundedRectangle(cornerRadius: 13))
+            .foregroundStyle(selected ? Color.white : Color.primary)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -999,51 +1115,138 @@ struct StatBadge: View {
     let icon: String
 
     var body: some View {
-        VStack {
-            Image(systemName: icon)
-            Text("\(count)").font(.title.bold())
-            Text(label).font(.caption)
+        VStack(spacing: 5) {
+            Image(systemName: icon).foregroundStyle(AppPalette.accent).accessibilityHidden(true)
+            Text("\(count)").font(.title3.bold()).monospacedDigit()
+            Text(label).font(.caption).foregroundStyle(.secondary)
         }
+        .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .padding(10)
-        .background(.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+        .background(AppPalette.canvas, in: RoundedRectangle(cornerRadius: 13))
+        .accessibilityElement(children: .combine)
     }
 }
 
 struct EventCalendar: View {
     let events: [Event]
     let onSelect: (Event) -> Void
-    private let columns = Array(repeating: GridItem(.flexible()), count: 7)
+    @Environment(\.calendar) private var calendar
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var month: Date = .now
+    @State private var selectedDay: Date = .now
+    private let columns = Array(repeating: GridItem(.flexible(minimum: 16), spacing: 2), count: 7)
+
+    private var monthStart: Date { calendar.dateInterval(of: .month, for: month)?.start ?? month }
+    private var leadingDays: Int {
+        (calendar.component(.weekday, from: monthStart) - calendar.firstWeekday + 7) % 7
+    }
 
     private var days: [Date] {
-        let calendar = Calendar.current
-        let start = calendar.dateInterval(of: .month, for: .now)?.start ?? .now
-        let count = calendar.range(of: .day, in: .month, for: .now)?.count ?? 30
+        days(in: monthStart)
+    }
+
+    private func days(in start: Date) -> [Date] {
+        let count = calendar.range(of: .day, in: .month, for: start)?.count ?? 0
         return (0..<count).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
     }
 
     var body: some View {
-        LazyVGrid(columns: columns, spacing: 12) {
-            ForEach(Array(["S", "M", "T", "W", "T", "F", "S"].enumerated()), id: \.offset) { _, symbol in
-                Text(symbol).font(.caption.bold()).foregroundStyle(.secondary)
-            }
-            ForEach(days, id: \.self) { day in
-                let matching = events.filter { Calendar.current.isDate($0.date, inSameDayAs: day) }
-                Button {
-                    if let event = matching.first { onSelect(event) }
-                } label: {
-                    VStack(spacing: 4) {
-                        Text("\(Calendar.current.component(.day, from: day))")
-                        Circle()
-                            .fill(matching.isEmpty ? Color.clear : Color.blue)
-                            .frame(width: 6, height: 6)
+        let selectedEvents = eventsOn(selectedDay)
+        VStack(alignment: .leading, spacing: 12) {
+            AppCard {
+                VStack(spacing: 10) {
+                    if textSize.isAccessibilitySize {
+                        Text(monthStart, format: .dateTime.month(.wide).year())
+                            .font(.headline).accessibilityAddTraits(.isHeader)
+                        HStack { monthArrow(-1); Spacer(); monthArrow(1) }
+                        DatePicker("Choose a date", selection: $selectedDay, displayedComponents: .date)
+                    } else {
+                        HStack {
+                            monthArrow(-1)
+                            Spacer(minLength: 0)
+                            Text(monthStart, format: .dateTime.month(.wide).year())
+                                .font(.headline).accessibilityAddTraits(.isHeader)
+                            Spacer(minLength: 0)
+                            monthArrow(1)
+                        }
+                        LazyVGrid(columns: columns, spacing: 4) {
+                            ForEach(0..<7) { offset in
+                                let index = (calendar.firstWeekday - 1 + offset) % 7
+                                Text(calendar.veryShortStandaloneWeekdaySymbols[index])
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                            ForEach(0..<leadingDays, id: \.self) { _ in
+                                Color.clear.frame(height: 1).accessibilityHidden(true)
+                            }
+                            ForEach(days, id: \.self) { day in
+                                dayButton(day)
+                            }
+                        }
                     }
-                    .frame(height: 38)
+                }
+            }
+            AppSectionHeading(title: selectedDay.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+            if selectedEvents.isEmpty {
+                Text("No events on this day.").font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(selectedEvents) { event in
+                Button { onSelect(event) } label: {
+                    AppCard { EventRow(event: event).contentShape(Rectangle()) }
                 }
                 .buttonStyle(.plain)
-                .disabled(matching.isEmpty)
+                .accessibilityHint("Opens details and RSVP")
             }
         }
+        .onChange(of: selectedDay) { _, day in
+            if !calendar.isDate(day, equalTo: month, toGranularity: .month) { month = day }
+        }
+    }
+
+    private func eventsOn(_ date: Date) -> [Event] {
+        events.filter { calendar.isDate($0.date, inSameDayAs: date) }.sorted { $0.date < $1.date }
+    }
+
+    private func monthArrow(_ offset: Int) -> some View {
+        Button {
+            if let newMonth = calendar.date(byAdding: .month, value: offset, to: monthStart) {
+                month = newMonth
+                selectedDay = days(in: newMonth).first { !eventsOn($0).isEmpty } ?? newMonth
+            }
+        } label: {
+            Image(systemName: offset < 0 ? "chevron.left" : "chevron.right")
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(AppPalette.accent)
+        .accessibilityLabel(offset < 0 ? "Previous month" : "Next month")
+    }
+
+    private func dayButton(_ day: Date) -> some View {
+        let count = eventsOn(day).count
+        let isSelected = calendar.isDate(day, inSameDayAs: selectedDay)
+        let isToday = calendar.isDateInToday(day)
+        return Button { selectedDay = day } label: {
+            VStack(spacing: 3) {
+                Text("\(calendar.component(.day, from: day))")
+                    .font(.subheadline.weight(isSelected || isToday ? .bold : .medium)).monospacedDigit()
+                Circle()
+                    .fill(count == 0 ? Color.clear : isSelected ? Color.white : AppPalette.accent)
+                    .frame(width: 5, height: 5)
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .foregroundStyle(isSelected ? Color.white : isToday ? AppPalette.accent : Color.primary)
+            .background(isSelected ? AppPalette.action : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
+        .accessibilityValue(count == 1 ? "1 event" : "\(count) events")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

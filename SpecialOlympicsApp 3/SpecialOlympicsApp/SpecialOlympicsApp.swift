@@ -17,6 +17,7 @@ struct SpecialOlympicsApp: App {
                         .environmentObject(model)
                 }
             }
+            .tint(AppPalette.accent)
             .environmentObject(authentication)
             .environmentObject(model)
             .task { await authentication.restoreSession() }
